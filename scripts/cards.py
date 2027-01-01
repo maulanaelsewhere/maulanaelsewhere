@@ -1,5 +1,5 @@
 """Draws the animated profile cards from live GitHub data. Standard library only."""
-import glob, json, os, re, sys, textwrap, urllib.error, urllib.request
+import glob, hashlib, json, os, re, sys, textwrap, urllib.error, urllib.request
 from html import escape
 
 BG, LINE, PAPER, MUTED = "#12191D", "#2A3A40", "#F1EBCB", "#9DB0A8"
@@ -187,12 +187,10 @@ def write_projects(u, login):
     """Draw the newest public repos and list them in the README, between the two markers."""
     repos = [r for r in u["repositories"]["nodes"] if r["name"].lower() != login.lower() and not r["isArchived"]]
     shown = repos[:MAX_PROJECTS]
-    for old in glob.glob("cards/project-*.svg"):
-        os.remove(old)
     rows = []
     for i, r in enumerate(shown):
         path = f'cards/project-{r["name"]}.svg'
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path.replace("cards/", "build/", 1), "w", encoding="utf-8") as f:
             f.write(project_card(r, i))
         alt = escape(f'{r["name"]}: {r["description"] or "no description yet"}')
         rows.append(f'<a href="{escape(r["url"])}"><img src="{path}" width="100%" alt="{alt}"></a>')
@@ -208,12 +206,39 @@ def write_projects(u, login):
         f.write(new)
 
 
+def publish():
+    """Move build/ into cards/ under names that change with the content.
+
+    Browsers and GitHub keep images by address, so a fixed name shows an old card for a while."""
+    with open("README.md", encoding="utf-8") as f:
+        readme = f.read()
+    keep = set(re.findall(r"cards/[^\"]+\.svg", readme))  # the last version stays for pages still open
+    os.makedirs("cards", exist_ok=True)
+    for src in sorted(glob.glob("build/*.svg")):
+        stem = os.path.basename(src)[:-4]
+        with open(src, "rb") as f:
+            data = f.read()
+        dst = f"cards/{stem}-{hashlib.sha256(data).hexdigest()[:8]}.svg"
+        with open(dst, "wb") as f:
+            f.write(data)
+        keep.add(dst)
+        readme = re.sub(rf'"cards/{re.escape(stem)}(-[0-9a-f]{{8}})?\.svg"', f'"{dst}"', readme)
+    for old in glob.glob("cards/*.svg"):
+        if old.replace(os.sep, "/") not in keep:
+            os.remove(old)
+    with open("README.md", "w", encoding="utf-8") as f:
+        f.write(readme)
+
+
 def waiting(title):
     return svg(1000, 120, title, text(500, 70, f"{title}: cooking, back in a minute", 27, MUTED, 400, "middle"))
 
 
 if __name__ == "__main__":
-    os.makedirs("cards", exist_ok=True)
+    if "--publish" in sys.argv:
+        publish()
+        sys.exit()
+    os.makedirs("build", exist_ok=True)
     if "--placeholder" in sys.argv:
         cards = {"stats": waiting("GitHub stats"), "calendar": waiting("Contributions"), "snake": waiting("Snake")}
     else:
@@ -221,5 +246,5 @@ if __name__ == "__main__":
         cards = {"stats": stats_card(u, *languages(u, os.environ["LOGIN"], os.environ.get("STATS_TOKEN"))), "calendar": calendar_card(u)}
         write_projects(u, os.environ["LOGIN"])
     for name, s in cards.items():
-        with open(f"cards/{name}.svg", "w", encoding="utf-8") as f:
+        with open(f"build/{name}.svg", "w", encoding="utf-8") as f:
             f.write(s)
