@@ -11,6 +11,7 @@
 
 <p align="center">
   <img src="assets/badges/rust.svg" alt="Rust">
+  <img src="assets/badges/blood.svg" alt="Blood">
   <img src="assets/badges/nextjs.svg" alt="Next.js">
   <img src="assets/badges/react.svg" alt="React">
   <img src="assets/badges/typescript.svg" alt="TypeScript">
