@@ -1,0 +1,135 @@
+"""Draws the animated profile cards from live GitHub data. Standard library only."""
+import datetime as dt, json, os, sys, urllib.request
+from html import escape
+
+BG, LINE, PAPER, MUTED = "#12191D", "#2A3A40", "#F1EBCB", "#9DB0A8"
+BROTH, NOODLE = "#E88352", "#A9CF8B"
+# top, left and right face of a block, by contribution level
+CUBES = [("#26343A", "#1A252A", "#1F2C31"), ("#3F7560", "#274A3D", "#315C4B"), ("#77A873", "#4A6E4B", "#5E8A5D"),
+         ("#A9CF8B", "#6E8F5A", "#8BB071"), ("#E88352", "#A04F29", "#C4683C")]
+FONT = "font-family:'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif"
+LEVEL = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
+QUERY = """query($login:String!){user(login:$login){
+ pullRequests{totalCount} issues{totalCount}
+ repositoriesContributedTo(contributionTypes:[COMMIT,PULL_REQUEST,ISSUE]){totalCount}
+ contributionsCollection{totalCommitContributions contributionCalendar{totalContributions
+  weeks{contributionDays{contributionCount contributionLevel date weekday}}}}
+ repositories(first:100,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC){totalCount nodes{name stargazerCount
+  languages(first:10,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}}}"""
+
+
+def fetch(login, token):
+    req = urllib.request.Request("https://api.github.com/graphql",
+        json.dumps({"query": QUERY, "variables": {"login": login}}).encode(),
+        {"Authorization": f"bearer {token}", "Content-Type": "application/json", "User-Agent": "profile-cards"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        out = json.load(r)
+    if out.get("errors") or not (out.get("data") or {}).get("user"):
+        sys.exit(f"GitHub returned no data for {login}: {out.get('errors')}")
+    return out["data"]["user"]
+
+
+def streaks(days):
+    longest = run = 0
+    for d in days:
+        run = run + 1 if d["contributionCount"] else 0
+        longest = max(longest, run)
+    tail = days[:-1] if days and not days[-1]["contributionCount"] else days  # today may still be empty
+    current = 0
+    for d in reversed(tail):
+        if not d["contributionCount"]:
+            break
+        current += 1
+    return current, longest
+
+
+def svg(w, h, title, body, css=""):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img">'
+            f'<title>{escape(title)}</title><style>text{{{FONT}}}{css}'
+            '@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style>'
+            f'<rect x="1" y="1" width="{w-2}" height="{h-2}" rx="10" fill="{BG}" stroke="{LINE}" stroke-width="2"/>{body}</svg>')
+
+
+def text(x, y, s, size, fill, weight=400, anchor="start"):
+    return f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}">{escape(str(s))}</text>'
+
+
+def stats_card(u):
+    repos = u["repositories"]["nodes"]
+    rows = [("Stars earned", sum(r["stargazerCount"] for r in repos)),
+            ("Commits, past year", u["contributionsCollection"]["totalCommitContributions"]),
+            ("Pull requests", u["pullRequests"]["totalCount"]), ("Issues", u["issues"]["totalCount"]),
+            ("Public repos", u["repositories"]["totalCount"]),
+            ("Contributed to", u["repositoriesContributedTo"]["totalCount"])]
+    b = text(40, 60, "GitHub stats", 32, BROTH, 700)
+    for i, (k, v) in enumerate(rows):
+        y = 112 + i * 44
+        b += f'<circle class="dot" style="animation-delay:{i*.25}s" cx="48" cy="{y-9}" r="6" fill="{NOODLE}"/>'
+        b += text(68, y, k, 27, PAPER) + text(450, y, f"{v:,}", 27, NOODLE, 700, "end")
+    b += f'<path d="M496 36V344" stroke="{LINE}" stroke-width="2"/>' + text(540, 60, "Most used languages", 32, BROTH, 700)
+    size, color = {}, {}
+    for r in repos:
+        if r.get("name", "").lower() == os.environ.get("LOGIN", "").lower() != "":
+            continue  # the profile repo itself is not a project
+        for e in r["languages"]["edges"]:
+            n = e["node"]["name"]
+            size[n] = size.get(n, 0) + e["size"]
+            color[n] = e["node"]["color"] or MUTED
+    total = sum(size.values())
+    if not total:
+        b += text(540, 112, "No public code yet", 27, MUTED)
+    for i, (n, s) in enumerate(sorted(size.items(), key=lambda t: -t[1])[:6]):
+        y, pct = 104 + i * 43, s / total
+        w = max(8, 420 * pct)
+        b += text(540, y, n, 26, PAPER) + text(960, y, f"{pct:.1%}", 26, MUTED, 400, "end")
+        b += f'<rect x="540" y="{y+8}" width="420" height="8" rx="6" fill="{LINE}"/>'
+        b += f'<clipPath id="c{i}"><rect x="540" y="{y+8}" width="{w:.1f}" height="8" rx="6"/></clipPath>'
+        b += (f'<g clip-path="url(#c{i})"><rect x="540" y="{y+8}" width="420" height="8" fill="{color[n]}"/>'
+              f'<rect class="shine" style="animation-delay:{i*.3}s" x="480" y="{y+8}" width="60" height="8" fill="#fff" opacity=".55"/></g>')
+    return svg(1000, 372, "GitHub stats and most used languages", b,
+        ".dot{animation:d 2s ease-in-out infinite}@keyframes d{50%{opacity:.25}}"
+        ".shine{animation:s 3s linear infinite}@keyframes s{to{transform:translateX(480px)}}")
+
+
+def calendar_card(u):
+    cal = u["contributionsCollection"]["contributionCalendar"]
+    days = [d for w in cal["weeks"] for d in w["contributionDays"]]
+    current, longest = streaks(days)
+    peak = max([d["contributionCount"] for d in days] + [1])
+    a, ox, oy, b = 15.4, 140, 96, ""
+    for wi, w in enumerate(cal["weeks"]):
+        for d in w["contributionDays"]:
+            x, y = ox + (wi - d["weekday"]) * a, oy + (wi + d["weekday"]) * a / 2
+            lv, n = LEVEL[d["contributionLevel"]], d["contributionCount"]
+            h = 5 + (14 + 52 * (n / peak) ** .6 if n else 0)
+            t, l, r = CUBES[lv]
+            g = a - 1
+            # the base stays put while the top bobs, so blocks never lift off the floor
+            b += (f'<g class="{"c" if n else "z"}" style="animation-delay:{(wi+d["weekday"])*.06-4:.2f}s">'
+                  f'<path fill="{l}" d="M{x-g:.1f} {y-h:.1f}l{g} {g/2}v{h+4:.1f}l-{g} -{g/2}z"/>'
+                  f'<path fill="{r}" d="M{x+g:.1f} {y-h:.1f}l-{g} {g/2}v{h+4:.1f}l{g} -{g/2}z"/>'
+                  f'<path fill="{t}" d="M{x:.1f} {y-h-g/2:.1f}l{g} {g/2}l-{g} {g/2}l-{g} -{g/2}z"/></g>')
+    b += text(960, 92, f"{cal['totalContributions']:,}", 68, PAPER, 800, "end") + text(960, 130, "contributions in the past year", 27, MUTED, 400, "end")
+    flame = ('<g class="f"><path fill="#E88352" d="M62 372c22 20 34 38 34 58a34 34 0 0 1-68 0c0-16 9-26 17-36 3 8 7 12 12 14 2-14-1-24 5-36z"/>'
+             '<path fill="#F1EBCB" d="M63 420c10 9 15 17 15 26a16 16 0 0 1-32 0c0-10 11-14 17-26z"/></g>')
+    b += flame + text(112, 436, current, 68, BROTH, 800) + text(112, 470, "day streak", 27, MUTED)
+    b += text(40, 530, f"Longest streak: {longest} days", 27, PAPER)
+    return svg(1000, 566, "Contribution calendar and streaks", b,
+        ".c{animation:w 4s ease-in-out infinite}@keyframes w{0%,40%,100%{transform:none}20%{transform:translateY(-9px)}}"
+        ".f{transform-origin:62px 464px;animation:f 1.1s ease-in-out infinite}@keyframes f{50%{transform:scale(.93,1.07) skewX(3deg)}}")
+
+
+def waiting(title):
+    return svg(1000, 120, title, text(500, 70, f"{title}: cooking, back in a minute", 27, MUTED, 400, "middle"))
+
+
+if __name__ == "__main__":
+    os.makedirs("generated", exist_ok=True)
+    if "--placeholder" in sys.argv:
+        cards = {"stats": waiting("GitHub stats"), "calendar": waiting("Contributions"), "snake": waiting("Snake")}
+    else:
+        u = fetch(os.environ["LOGIN"], os.environ["GITHUB_TOKEN"])
+        cards = {"stats": stats_card(u), "calendar": calendar_card(u)}
+    for name, s in cards.items():
+        with open(f"generated/{name}.svg", "w", encoding="utf-8") as f:
+            f.write(s)
