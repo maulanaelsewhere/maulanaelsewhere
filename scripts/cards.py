@@ -1,5 +1,5 @@
 """Draws the animated profile cards from live GitHub data. Standard library only."""
-import glob, json, os, re, sys, textwrap, urllib.request
+import glob, json, os, re, sys, textwrap, urllib.error, urllib.request
 from html import escape
 
 BG, LINE, PAPER, MUTED = "#12191D", "#2A3A40", "#F1EBCB", "#9DB0A8"
@@ -54,6 +54,7 @@ def add_languages(repos, size, color):
 def languages(u, login, token):
     """Language totals over all own repos, or over public ones when there is no working STATS_TOKEN."""
     size, color = {}, {}
+    token = (token or "").strip()
     if token:
         try:
             after = None
@@ -69,7 +70,9 @@ def languages(u, login, token):
                     return size, color
                 after = page["pageInfo"]["endCursor"]
         except Exception as e:  # expired or wrong token: keep the profile working
-            print(f"::warning::STATS_TOKEN did not work ({type(e).__name__}), counting public repos only")
+            why = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
+            shape = "looks like a GitHub token" if re.fullmatch(r"(github_pat_|ghp_)\w+", token) else "is not a GitHub token, paste it again"
+            print(f"::warning::STATS_TOKEN did not work ({why}; the saved value {shape}), counting public repos only")
             size, color = {}, {}
     else:
         print("Languages: public repos only, no STATS_TOKEN set")
