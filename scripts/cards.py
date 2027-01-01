@@ -25,7 +25,7 @@ QUERY = """query($login:String!){user(login:$login){
 # published or printed. The name is read just to leave the profile repo itself out.
 LANGS = """query($after:String){viewer{login
  repositories(first:100,after:$after,ownerAffiliations:OWNER,isFork:false){pageInfo{hasNextPage endCursor}
-  nodes{nameWithOwner languages(first:20,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}}}"""
+  nodes{nameWithOwner isPrivate languages(first:20,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}}}"""
 
 
 def graphql(query, variables, token):
@@ -57,16 +57,18 @@ def languages(u, login, token):
     token = (token or "").strip()
     if token:
         try:
-            after = None
+            after, private, readable = None, False, False
             while True:
                 out = graphql(LANGS, {"after": after}, token)
                 v = out["data"]["viewer"]
                 if v["login"].lower() != login.lower():
                     raise ValueError("the token belongs to another account")
                 page = v["repositories"]
+                private |= any(r["isPrivate"] for r in page["nodes"])
+                readable |= any(r["isPrivate"] and r["languages"]["edges"] for r in page["nodes"])
                 add_languages([r for r in page["nodes"] if r["nameWithOwner"].lower() != f"{login}/{login}".lower()], size, color)
                 if not page["pageInfo"]["hasNextPage"]:
-                    print("Languages: public and private repos")
+                    print(f"Languages: token works, sees private repos: {private}, reads their languages: {readable}")
                     return size, color
                 after = page["pageInfo"]["endCursor"]
         except Exception as e:  # expired or wrong token: keep the profile working
