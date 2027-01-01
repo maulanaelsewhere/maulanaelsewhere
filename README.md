@@ -25,6 +25,26 @@
 
 <h3 align="center">My GitHub stats</h3>
 
-<img src="generated/stats.svg" width="100%" alt="GitHub stats and most used languages">
-<img src="generated/calendar.svg" width="100%" alt="3D contribution calendar and streaks">
-<img src="generated/snake.svg" width="100%" alt="Snake eating my contribution graph">
+<img src="cards/stats.svg" width="100%" alt="GitHub stats and most used languages">
+<img src="cards/calendar.svg" width="100%" alt="3D contribution calendar and streaks">
+<img src="cards/snake.svg" width="100%" alt="Snake eating my contribution graph">
+
+<h3 align="center">Support my work</h3>
+
+<details align="center">
+<summary><b>☕ Buy me a coffee</b> (click to open)</summary>
+<br>
+
+<p align="center">
+  <a href="https://sociabuzz.com/maulanaelsewhere"><img src="assets/badges/sociabuzz.svg" alt="Support me on SociaBuzz"></a>
+</p>
+
+<p align="center">
+  Or scan this QRIS with any Indonesian bank or e-wallet app. The name shown is <b>Briliant Auto Service</b>.
+</p>
+
+<p align="center">
+  <a href="assets/qris.jpg"><img src="assets/qris.jpg" width="320" alt="QRIS payment code, merchant name Briliant Auto Service"></a>
+</p>
+
+</details>

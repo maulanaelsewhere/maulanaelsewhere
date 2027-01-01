@@ -124,12 +124,12 @@ def waiting(title):
 
 
 if __name__ == "__main__":
-    os.makedirs("generated", exist_ok=True)
+    os.makedirs("cards", exist_ok=True)
     if "--placeholder" in sys.argv:
         cards = {"stats": waiting("GitHub stats"), "calendar": waiting("Contributions"), "snake": waiting("Snake")}
     else:
         u = fetch(os.environ["LOGIN"], os.environ["GITHUB_TOKEN"])
         cards = {"stats": stats_card(u), "calendar": calendar_card(u)}
     for name, s in cards.items():
-        with open(f"generated/{name}.svg", "w", encoding="utf-8") as f:
+        with open(f"cards/{name}.svg", "w", encoding="utf-8") as f:
             f.write(s)
