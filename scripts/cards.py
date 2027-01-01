@@ -1,5 +1,5 @@
 """Draws the animated profile cards from live GitHub data. Standard library only."""
-import datetime as dt, json, os, sys, urllib.request
+import glob, json, os, re, sys, textwrap, urllib.request
 from html import escape
 
 BG, LINE, PAPER, MUTED = "#12191D", "#2A3A40", "#F1EBCB", "#9DB0A8"
@@ -7,6 +7,8 @@ BROTH, NOODLE = "#E88352", "#A9CF8B"
 # top, left and right face of a block, by contribution level
 CUBES = [("#26343A", "#1A252A", "#1F2C31"), ("#3F7560", "#274A3D", "#315C4B"), ("#77A873", "#4A6E4B", "#5E8A5D"),
          ("#A9CF8B", "#6E8F5A", "#8BB071"), ("#E88352", "#A04F29", "#C4683C")]
+MAX_PROJECTS = 6
+START, END = "<!-- projects:start -->", "<!-- projects:end -->"
 FONT = "font-family:'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif"
 LEVEL = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
 QUERY = """query($login:String!){user(login:$login){
@@ -14,7 +16,8 @@ QUERY = """query($login:String!){user(login:$login){
  repositoriesContributedTo(contributionTypes:[COMMIT,PULL_REQUEST,ISSUE]){totalCount}
  contributionsCollection{totalCommitContributions contributionCalendar{totalContributions
   weeks{contributionDays{contributionCount contributionLevel date weekday}}}}
- repositories(first:100,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC){totalCount nodes{name stargazerCount
+ repositories(first:100,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{name url description isArchived stargazerCount
+  primaryLanguage{name color}
   languages(first:10,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}}}"""
 
 
@@ -119,6 +122,50 @@ def calendar_card(u):
         ".f{transform-origin:62px 464px;animation:f 1.1s ease-in-out infinite}@keyframes f{50%{transform:scale(.93,1.07) skewX(3deg)}}")
 
 
+def project_card(r, i):
+    """One clickable card. i staggers the shine so cards do not move in step."""
+    b = text(40, 62, textwrap.shorten(r["name"], 40, placeholder="...") or r["name"][:40], 34, PAPER, 700)
+    lines = textwrap.wrap(r["description"] or "No description yet", 62, max_lines=2, placeholder="...")
+    for j, line in enumerate(lines):
+        b += text(40, 104 + j * 32, line, 25, MUTED)
+    lang = r["primaryLanguage"]
+    if lang:
+        b += text(930, 60, lang["name"], 25, PAPER, 400, "end")
+        b += f'<circle class="dot" cx="952" cy="51" r="9" fill="{escape(lang["color"] or MUTED)}"/>'
+    if r["stargazerCount"]:
+        b += f'<path fill="{BROTH}" d="M951 92l4.6 9.4 10.4 1.5-7.5 7.3 1.8 10.3-9.3-4.9-9.3 4.9 1.8-10.3-7.5-7.3 10.4-1.5z"/>'
+        b += text(930, 115, f'{r["stargazerCount"]:,}', 25, BROTH, 700, "end")
+    b += f'<g clip-path="url(#k)"><path class="shine" style="animation-delay:{i*.5}s" d="M-160 0h70l-60 170h-70z" fill="#fff" opacity=".06"/></g>'
+    return svg(1000, 170, r["name"], f'<clipPath id="k"><rect width="1000" height="170" rx="10"/></clipPath>{b}',
+        ".dot{animation:d 2s ease-in-out infinite}@keyframes d{50%{opacity:.35}}"
+        ".shine{animation:s 6s ease-in-out infinite}@keyframes s{45%,100%{transform:translateX(1300px)}}")
+
+
+def write_projects(u, login):
+    """Draw the newest public repos and list them in the README, between the two markers."""
+    repos = [r for r in u["repositories"]["nodes"] if r["name"].lower() != login.lower() and not r["isArchived"]]
+    shown = repos[:MAX_PROJECTS]
+    for old in glob.glob("cards/project-*.svg"):
+        os.remove(old)
+    rows = []
+    for i, r in enumerate(shown):
+        path = f'cards/project-{r["name"]}.svg'
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(project_card(r, i))
+        alt = escape(f'{r["name"]}: {r["description"] or "no description yet"}')
+        rows.append(f'<a href="{escape(r["url"])}"><img src="{path}" width="100%" alt="{alt}"></a>')
+    if len(repos) > len(shown):
+        rows.append(f'<p align="center"><a href="https://github.com/{login}?tab=repositories">See all {len(repos)} projects</a></p>')
+    with open("README.md", encoding="utf-8") as f:
+        readme = f.read()
+    block = START + "\n" + "\n".join(rows) + "\n" + END
+    new, n = re.subn(re.escape(START) + ".*?" + re.escape(END), lambda _: block, readme, flags=re.S)
+    if n != 1:
+        sys.exit("README.md must contain the projects markers exactly once")
+    with open("README.md", "w", encoding="utf-8") as f:
+        f.write(new)
+
+
 def waiting(title):
     return svg(1000, 120, title, text(500, 70, f"{title}: cooking, back in a minute", 27, MUTED, 400, "middle"))
 
@@ -130,6 +177,7 @@ if __name__ == "__main__":
     else:
         u = fetch(os.environ["LOGIN"], os.environ["GITHUB_TOKEN"])
         cards = {"stats": stats_card(u), "calendar": calendar_card(u)}
+        write_projects(u, os.environ["LOGIN"])
     for name, s in cards.items():
         with open(f"cards/{name}.svg", "w", encoding="utf-8") as f:
             f.write(s)

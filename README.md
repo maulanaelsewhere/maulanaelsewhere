@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  Latest thing I made: <a href="https://github.com/maulanaelsewhere/pawpal"><b>pawpal</b></a>, a tiny animated pet that follows your cursor anywhere on Windows.
+  Say hi to <a href="https://github.com/maulanaelsewhere/pawpal"><b>pawpal</b></a>, a tiny animated pet that follows your cursor anywhere on Windows.
 </p>
 
 <h3 align="center">Tech stack</h3>
@@ -22,6 +22,11 @@
   <img src="assets/badges/git.svg" alt="Git">
   <img src="assets/badges/github.svg" alt="GitHub">
 </p>
+
+<h3 align="center">My projects</h3>
+
+<!-- projects:start -->
+<!-- projects:end -->
 
 <h3 align="center">My GitHub stats</h3>
 

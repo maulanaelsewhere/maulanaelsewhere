@@ -2,7 +2,7 @@ name: Update profile
 
 on:
   schedule:
-    - cron: "17 */12 * * *"
+    - cron: "17 * * * *"  # every hour, so new repos show up soon
   workflow_dispatch:
   push:
     branches: [main]
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Draw stats, languages and calendar
+      - name: Draw stats, languages, calendar and projects
         run: python3 scripts/cards.py
         env:
           LOGIN: ${{ github.repository_owner }}
@@ -33,7 +33,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add cards
+          git add cards README.md
           git diff --cached --quiet || git commit -m "Update profile cards"
           git pull --rebase
           git push
