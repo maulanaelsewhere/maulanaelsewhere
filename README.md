@@ -22,14 +22,14 @@
 <h3 align="center">My projects</h3>
 
 <!-- projects:start -->
-<a href="https://github.com/maulanaelsewhere/pawpal"><img src="cards/project-pawpal.svg" width="100%" alt="pawpal: A tiny animated pet that follows your cursor anywhere on Windows. 10 cute pets, toys, snacks and sounds. Free, lightweight and offline. Built with Rust."></a>
+<a href="https://github.com/maulanaelsewhere/pawpal"><img src="cards/project-pawpal-7c9fd2dd.svg" width="100%" alt="pawpal: A tiny animated pet that follows your cursor anywhere on Windows. 10 cute pets, toys, snacks and sounds. Free, lightweight and offline. Built with Rust."></a>
 <!-- projects:end -->
 
 <h3 align="center">My GitHub stats</h3>
 
-<img src="cards/stats.svg" width="100%" alt="GitHub stats and most used languages">
-<img src="cards/calendar.svg" width="100%" alt="3D contribution calendar and streaks">
-<img src="cards/snake.svg" width="100%" alt="Snake eating my contribution graph">
+<img src="cards/stats-e31cb1df.svg" width="100%" alt="GitHub stats and most used languages">
+<img src="cards/calendar-362eb167.svg" width="100%" alt="3D contribution calendar and streaks">
+<img src="cards/snake-b3dc83d3.svg" width="100%" alt="Snake eating my contribution graph">
 
 <h3 align="center">Support my work</h3>
 
