@@ -26,6 +26,7 @@
 <h3 align="center">My projects</h3>
 
 <!-- projects:start -->
+<a href="https://github.com/maulanaelsewhere/pawpal"><img src="cards/project-pawpal.svg" width="100%" alt="pawpal: A tiny animated pet that follows your cursor anywhere on Windows. 10 cute pets, toys, snacks and sounds. Free, lightweight and offline. Built with Rust."></a>
 <!-- projects:end -->
 
 <h3 align="center">My GitHub stats</h3>
