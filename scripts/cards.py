@@ -21,15 +21,60 @@ QUERY = """query($login:String!){user(login:$login){
   languages(first:10,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}}}"""
 
 
-def fetch(login, token):
+# Every repo the token can see, private ones included. Only language totals are ever
+# published or printed. The name is read just to leave the profile repo itself out.
+LANGS = """query($after:String){viewer{login
+ repositories(first:100,after:$after,ownerAffiliations:OWNER,isFork:false){pageInfo{hasNextPage endCursor}
+  nodes{nameWithOwner languages(first:20,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}}}"""
+
+
+def graphql(query, variables, token):
     req = urllib.request.Request("https://api.github.com/graphql",
-        json.dumps({"query": QUERY, "variables": {"login": login}}).encode(),
+        json.dumps({"query": query, "variables": variables}).encode(),
         {"Authorization": f"bearer {token}", "Content-Type": "application/json", "User-Agent": "profile-cards"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        out = json.load(r)
+        return json.load(r)
+
+
+def fetch(login, token):
+    out = graphql(QUERY, {"login": login}, token)
     if out.get("errors") or not (out.get("data") or {}).get("user"):
         sys.exit(f"GitHub returned no data for {login}: {out.get('errors')}")
     return out["data"]["user"]
+
+
+def add_languages(repos, size, color):
+    for r in repos:
+        for e in r["languages"]["edges"]:
+            n = e["node"]["name"]
+            size[n] = size.get(n, 0) + e["size"]
+            color[n] = e["node"]["color"] or MUTED
+
+
+def languages(u, login, token):
+    """Language totals over all own repos, or over public ones when there is no working STATS_TOKEN."""
+    size, color = {}, {}
+    if token:
+        try:
+            after = None
+            while True:
+                out = graphql(LANGS, {"after": after}, token)
+                v = out["data"]["viewer"]
+                if v["login"].lower() != login.lower():
+                    raise ValueError("the token belongs to another account")
+                page = v["repositories"]
+                add_languages([r for r in page["nodes"] if r["nameWithOwner"].lower() != f"{login}/{login}".lower()], size, color)
+                if not page["pageInfo"]["hasNextPage"]:
+                    print("Languages: public and private repos")
+                    return size, color
+                after = page["pageInfo"]["endCursor"]
+        except Exception as e:  # expired or wrong token: keep the profile working
+            print(f"::warning::STATS_TOKEN did not work ({type(e).__name__}), counting public repos only")
+            size, color = {}, {}
+    else:
+        print("Languages: public repos only, no STATS_TOKEN set")
+    add_languages([r for r in u["repositories"]["nodes"] if r["name"].lower() != login.lower()], size, color)
+    return size, color
 
 
 def streaks(days):
@@ -57,7 +102,7 @@ def text(x, y, s, size, fill, weight=400, anchor="start"):
     return f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}">{escape(str(s))}</text>'
 
 
-def stats_card(u):
+def stats_card(u, size, color):
     repos = u["repositories"]["nodes"]
     rows = [("Stars earned", sum(r["stargazerCount"] for r in repos)),
             ("Commits, past year", u["contributionsCollection"]["totalCommitContributions"]),
@@ -70,17 +115,9 @@ def stats_card(u):
         b += f'<circle class="dot" style="animation-delay:{i*.25}s" cx="48" cy="{y-9}" r="6" fill="{NOODLE}"/>'
         b += text(68, y, k, 27, PAPER) + text(450, y, f"{v:,}", 27, NOODLE, 700, "end")
     b += f'<path d="M496 36V344" stroke="{LINE}" stroke-width="2"/>' + text(540, 60, "Most used languages", 32, BROTH, 700)
-    size, color = {}, {}
-    for r in repos:
-        if r.get("name", "").lower() == os.environ.get("LOGIN", "").lower() != "":
-            continue  # the profile repo itself is not a project
-        for e in r["languages"]["edges"]:
-            n = e["node"]["name"]
-            size[n] = size.get(n, 0) + e["size"]
-            color[n] = e["node"]["color"] or MUTED
     total = sum(size.values())
     if not total:
-        b += text(540, 112, "No public code yet", 27, MUTED)
+        b += text(540, 112, "No code yet", 27, MUTED)
     for i, (n, s) in enumerate(sorted(size.items(), key=lambda t: -t[1])[:6]):
         y, pct = 104 + i * 43, s / total
         w = max(8, 420 * pct)
@@ -176,7 +213,7 @@ if __name__ == "__main__":
         cards = {"stats": waiting("GitHub stats"), "calendar": waiting("Contributions"), "snake": waiting("Snake")}
     else:
         u = fetch(os.environ["LOGIN"], os.environ["GITHUB_TOKEN"])
-        cards = {"stats": stats_card(u), "calendar": calendar_card(u)}
+        cards = {"stats": stats_card(u, *languages(u, os.environ["LOGIN"], os.environ.get("STATS_TOKEN"))), "calendar": calendar_card(u)}
         write_projects(u, os.environ["LOGIN"])
     for name, s in cards.items():
         with open(f"cards/{name}.svg", "w", encoding="utf-8") as f:
