@@ -28,8 +28,8 @@
 <h3 align="center">My GitHub stats</h3>
 
 <img src="cards/stats-e31cb1df.svg" width="100%" alt="GitHub stats and most used languages">
-<img src="cards/calendar-362eb167.svg" width="100%" alt="3D contribution calendar and streaks">
-<img src="cards/snake-b3dc83d3.svg" width="100%" alt="Snake eating my contribution graph">
+<img src="cards/calendar-1526dd1e.svg" width="100%" alt="3D contribution calendar and streaks">
+<img src="cards/snake-b4a75f28.svg" width="100%" alt="Snake eating my contribution graph">
 
 <h3 align="center">Support my work</h3>
 
